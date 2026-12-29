@@ -27,10 +27,23 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: demo.handoff.ShiftNotesTests
         GENERATE_INFOPLIST_FILE: YES
         SWIFT_VERSION: "5.0"
+  ShiftNotesUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources: [UITests]
+    dependencies:
+      - target: ShiftNotes
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: demo.handoff.ShiftNotesUITests
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "5.0"
+        TEST_TARGET_NAME: ShiftNotes
 schemes:
   ShiftNotes:
     build:
       targets:
         ShiftNotes: all
     test:
-      targets: [ShiftNotesTests]
+      targets: [ShiftNotesTests, ShiftNotesUITests]

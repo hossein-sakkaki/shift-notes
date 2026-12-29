@@ -4,8 +4,8 @@ source ci/serve.sh
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 adb shell am start -W -n demo.notes/.MainActivity
 for attempt in {1..12}; do
-  adb shell uiautomator dump /sdcard/board.xml >/dev/null || continue
-  adb exec-out cat /sdcard/board.xml > "$tmp/board.xml"
+  adb shell uiautomator dump /data/local/tmp/shift-notes-check.xml >/dev/null || continue
+  adb exec-out cat /data/local/tmp/shift-notes-check.xml > "$tmp/board.xml"
   if grep -Fq 'Leave the key at reception.' "$tmp/board.xml"; then
     echo 'PASS: Android rendered the Django handoff'
     exit 0

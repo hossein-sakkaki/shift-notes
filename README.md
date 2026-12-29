@@ -1,5 +1,7 @@
 # Shift Notes
 
+[![Verify Shift Notes](https://github.com/hossein-sakkaki/shift-notes/actions/workflows/verify.yml/badge.svg?branch=main)](https://github.com/hossein-sakkaki/shift-notes/actions/workflows/verify.yml)
+
 A shift ends, someone leaves a note, and Wi-Fi drops before the server replies. Can they press the button again without leaving two notes?
 
 The most useful place to start is [the browser test](tests/reload.py). It waits for Django to save the note, drops the reply, then reloads the tab. Pressing **Retry** sends the original ID. The next person sees one handoff.
@@ -63,8 +65,18 @@ python tests/reload.py
 
 The Django suite also covers a broker outage between committing the row and scheduling its preview. Retrying that request schedules the missing work. The [two-listener check](smoke.py) exercises the WebSocket path through to a saved preview.
 
+## Check the whole project
+
+The [build workflow](.github/workflows/verify.yml) runs three independent checks. The mobile checks start a local Django API with a temporary database. Both readers look for the same handoff, “Leave the key at reception.”
+
+| Check | What it verifies | Run from the project root |
+| --- | --- | --- |
+| Docker Compose | Builds the API and worker, starts Redis, checks two WebSockets and a browser retry, then compares the feed before and after an API restart. | `bash ci/docker.sh` |
+| iOS | Builds the app in Xcode and runs [XCTest](ios/Tests/NotesModelTests.swift) on an iPhone simulator. Tests cover a live HTTP request, recovery after a timeout and the [handoff visible on launch](ios/UITests/HandoffUITests.swift). | `bash ci/ios.sh` |
+| Android | Builds the debug APK, runs [ViewModel tests](android/app/src/test/java/demo/notes/BoardViewModelTest.kt) and checks the rendered text on an emulator. | `gradle -p android :app:assembleDebug :app:testDebugUnitTest` then `bash ci/android.sh` |
+
+Start with port 8000 free. Use Python 3.12 and the native tools listed above. The Docker check also needs Docker Compose v2, Node 20+ and Chromium system libraries. It removes only the temporary Compose project it creates. The Android check needs one running emulator with ADB available. It installs the debug APK on that emulator. Run the iOS check on macOS with an installed iPhone simulator runtime.
+
 ## Limits
 
 Closing the tab can lose the pending draft. A worker crash may leave a preview unfinished, and concurrent writers can hit SQLite locking. The unique ID protects the saved row, while workers may run more than once. For a shared service, the next steps would be team-level access controls, scoped request IDs and a durable job queue with reconciliation.
-
-The Django and Node suites, two-listener check and Chromium reload test were exercised locally. The live checks used separate Redis, Celery and Daphne processes. The native clients and Docker Compose setup still need builds on their respective toolchains.
