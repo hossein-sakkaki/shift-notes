@@ -1,0 +1,13 @@
+*.db*
+__pycache__/
+.venv/
+*.pyc
+.gradle/
+.idea/
+build/
+local.properties
+*.xcodeproj/
+.DS_Store
+.env
+
+.ruff_cache/

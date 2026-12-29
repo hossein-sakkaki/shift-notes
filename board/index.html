@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Shift Notes</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f3f5f1;
+      color: #153831;
+      font: 16px/1.55 system-ui;
+    }
+    main {
+      max-width: 670px;
+      margin: 5vh auto;
+      padding: 20px;
+    }
+    header,
+    footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    small {
+      font: 600 12px monospace;
+      letter-spacing: 0.08em;
+    }
+    #status {
+      background: #ceeddc;
+      border-radius: 20px;
+      padding: 6px 12px;
+    }
+    h1 {
+      font: normal clamp(42px, 8vw, 68px) Georgia;
+      margin: 32px 0 10px;
+      letter-spacing: -2px;
+    }
+    form {
+      padding: 18px;
+      background: white;
+      border-radius: 15px;
+      box-shadow: 0 5px 24px #16392e0b;
+    }
+    textarea {
+      font: inherit;
+      display: block;
+      border: 0;
+      border-bottom: 1px solid #cbd6d3;
+      width: 100%;
+      resize: vertical;
+      margin: 10px 0 16px;
+    }
+    button {
+      background: #124f43;
+      color: white;
+      border: 0;
+      padding: 11px 18px;
+      border-radius: 8px;
+      font: bold 15px system-ui;
+      cursor: pointer;
+    }
+    button:disabled {
+      opacity: 0.6;
+    }
+    article {
+      border-bottom: 1px solid #b9cac4;
+      padding: 16px 0;
+      overflow-wrap: anywhere;
+    }
+    time {
+      color: #41645c;
+      font-size: 13px;
+    }
+    p {
+      white-space: pre-wrap;
+      margin: 6px 0;
+    }
+    #notice {
+      font-size: 14px;
+    }
+    #discard {
+      background: transparent;
+      color: #365b53;
+      text-decoration: underline;
+      margin-top: 8px;
+      padding: 0;
+    }
+    footer {
+      gap: 14px;
+      align-items: flex-start;
+    }
+    footer button {
+      flex-shrink: 0;
+    }
+    textarea:read-only {
+      background: #fff9ee;
+    }
+    button:focus-visible {
+      outline: 3px solid #b57930;
+    }
+    @media (max-width: 440px) {
+      footer {
+        flex-direction: column;
+      }
+      main {
+        margin-top: 1vh;
+      }
+    }
+  </style>
+  <main>
+    <header>
+      <small>LOCAL DEMO / 01</small><small id="status" role="status">Connecting</small>
+    </header>
+    <h1>Shift notes</h1>
+    <form>
+      <label for="body">What should the next person know?</label>
+      <textarea
+        required
+        maxlength="300"
+        id="body"
+        rows="3"
+        placeholder="The loading bay opens at 8."
+      ></textarea>
+      <footer>
+        <span id="notice" role="status">Use sample data only.</span
+        ><button type="submit" disabled>Leave note</button>
+      </footer>
+      <button type="button" id="discard" hidden>Discard local copy</button>
+    </form>
+    <h2>Latest handoffs</h2>
+    <section aria-live="polite"></section>
+  </main>
+  <script type="module">
+    import { outbox } from "./outbox.mjs";
+    const el = (q) => document.querySelector(q),
+      notice = el("#notice"),
+      field = el("textarea");
+    let revision = 0,
+      backoff = 500;
+    const send = el("button[type=submit]"),
+      discard = el("#discard");
+    let pending;
+    function renderDraft(note, message) {
+      field.value = note?.body ?? "";
+      field.readOnly = Boolean(note);
+      send.textContent = note ? "Retry" : "Leave note";
+      send.disabled = false;
+      discard.hidden = !note;
+      discard.disabled = false;
+      notice.textContent = message;
+    }
+    function stop() {
+      send.disabled = discard.disabled = true;
+      notice.textContent = "Local storage unavailable. No further notes will be sent.";
+    }
+    try {
+      pending = outbox(sessionStorage);
+      const restored = pending.read();
+      send.disabled = false;
+      if (restored)
+        renderDraft(restored, "Unconfirmed note. Review the feed or retry with the original ID.");
+    } catch {
+      stop();
+    }
+
+    discard.onclick = () => {
+      if (
+        !confirm("Discard the copy in this tab? A note already on the server will remain there.")
+      )
+        return;
+      try {
+        pending.clear(pending.read().token);
+        renderDraft(null, "Local copy discarded.");
+      } catch {
+        stop();
+      }
+    };
+    async function sync() {
+      const current = ++revision;
+      try {
+        const response = await fetch("/notes/", { cache: "no-store" });
+        if (!response.ok) throw Error();
+        const notes = await response.json();
+        if (current !== revision) return;
+        const cards = notes.map((n) => {
+          const a = document.createElement("article"),
+            label = document.createElement("time"),
+            p = document.createElement("p");
+          label.dateTime = n.created;
+          label.textContent =
+            new Date(n.created).toLocaleString() + (n.preview ? "" : " · Preparing preview");
+          p.textContent = n.body;
+          a.append(label, p);
+          return a;
+        });
+        el("section").replaceChildren(...(cards.length ? cards : ["No handoffs yet."]));
+      } catch {
+        if (current === revision) el("#status").textContent = "Refresh failed";
+      }
+    }
+    el("form").onsubmit = async (event) => {
+      event.preventDefault();
+      if (send.disabled) return;
+      if (!field.value.trim()) {
+        notice.textContent = "Enter a note.";
+        return;
+      }
+      let note;
+      try {
+        note = pending.stage(field.value);
+      } catch {
+        stop();
+        return;
+      }
+      field.readOnly = send.disabled = discard.disabled = true;
+      notice.textContent = "Sending…";
+      try {
+        const response = await fetch("/notes/", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(note),
+          signal: AbortSignal.timeout(10000),
+        });
+        if (response.status === 409) {
+          renderDraft(
+            note,
+            "That ID was used for another note. Check the feed before discarding.",
+          );
+          send.disabled = true;
+          return;
+        }
+        if (!response.ok) throw Error();
+        const saved = await response.json();
+        if (!Number.isInteger(saved.id)) throw Error();
+        pending.clear(note.token);
+        renderDraft(null, response.status === 201 ? "Saved." : "Already saved.");
+        await sync();
+      } catch {
+        renderDraft(note, "No confirmation. Retry with the same ID or check the feed.");
+      }
+    };
+    function connect() {
+      const socket = new WebSocket(
+        (location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/updates/",
+      );
+      socket.onopen = () => {
+        backoff = 500;
+        el("#status").textContent = "Live";
+      };
+      socket.onmessage = sync;
+      socket.onclose = () => {
+        el("#status").textContent = "Reconnecting";
+        setTimeout(connect, backoff);
+        backoff = Math.min(15000, backoff * 2);
+      };
+    }
+    sync();
+    connect();
+  </script>
+</html>
