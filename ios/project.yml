@@ -15,3 +15,22 @@ targets:
         UILaunchScreen: {}
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
+  ShiftNotesTests:
+    type: bundle.unit-test
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources: [Tests]
+    dependencies:
+      - target: ShiftNotes
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: demo.handoff.ShiftNotesTests
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "5.0"
+schemes:
+  ShiftNotes:
+    build:
+      targets:
+        ShiftNotes: all
+    test:
+      targets: [ShiftNotesTests]
